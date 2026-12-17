@@ -1,1 +1,413 @@
 
+name: INFINITY OS Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Generate INFINITY OS
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/infinity/os
+          mkdir -p app/src/main/res/values
+          mkdir -p website
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "InfinityOS"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.infinity.os'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.infinity.os'
+                  minSdk 24
+                  targetSdk 28
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildFeatures {
+                  buildConfig true
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:theme="@style/AppTheme"
+                  android:label="INFINITY OS">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.HOME"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:statusBarColor">#101522</item>
+                  <item name="android:navigationBarColor">#101522</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/java/com/infinity/os/MainActivity.java <<'EOF'
+          package com.infinity.os;
+
+          import android.app.*;
+          import android.os.*;
+          import android.content.*;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.net.Uri;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.*;
+          import java.text.*;
+
+          public class MainActivity extends Activity {
+
+              LinearLayout root;
+              Handler handler = new Handler(Looper.getMainLooper());
+
+              GradientDrawable glass() {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(0x33FFFFFF);
+                  d.setCornerRadius(30);
+                  d.setStroke(2, 0x66FFFFFF);
+                  return d;
+              }
+
+              TextView makeText(String value, int size) {
+                  TextView t = new TextView(this);
+                  t.setText(value);
+                  t.setTextSize(size);
+                  t.setTextColor(Color.WHITE);
+                  t.setGravity(Gravity.CENTER);
+                  return t;
+              }
+
+              void setup(String title) {
+                  ScrollView scroll = new ScrollView(this);
+                  root = new LinearLayout(this);
+                  root.setOrientation(1);
+                  root.setPadding(20, 35, 20, 25);
+                  root.setBackgroundColor(0xFF101522);
+
+                  scroll.addView(root);
+                  setContentView(scroll);
+
+                  TextView heading = makeText(title, 28);
+                  heading.setTypeface(null, Typeface.BOLD);
+                  heading.setPadding(5, 20, 5, 30);
+                  root.addView(heading);
+              }
+
+              void button(String name, Runnable action) {
+                  TextView b = makeText(name, 17);
+                  b.setBackground(glass());
+                  b.setPadding(15, 20, 15, 20);
+
+                  LinearLayout.LayoutParams lp =
+                      new LinearLayout.LayoutParams(-1, -2);
+                  lp.setMargins(5, 8, 5, 8);
+                  root.addView(b, lp);
+                  b.setOnClickListener(v -> action.run());
+              }
+
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  showHome();
+                  checkUpdate(false);
+              }
+
+              void showHome() {
+                  setup("INFINITY OS");
+
+                  TextView clock = makeText(
+                      new SimpleDateFormat("HH:mm",
+                      Locale.getDefault()).format(new Date()), 65);
+                  root.addView(clock);
+
+                  root.addView(makeText(
+                      new SimpleDateFormat("EEEE, dd MMMM",
+                      Locale.getDefault()).format(new Date()), 17));
+
+                  button("⌕   App Library", this::showApps);
+                  button("◈   Control Center", this::showControl);
+                  button("⚙   Liquid Glass Settings", this::showSettings);
+              }
+
+              void showApps() {
+                  setup("App Library");
+                  button("← Back", this::showHome);
+
+                  EditText search = new EditText(this);
+                  search.setHint("Search apps...");
+                  search.setTextColor(Color.WHITE);
+                  search.setHintTextColor(0xFFAAAAAA);
+                  root.addView(search);
+
+                  LinearLayout list = new LinearLayout(this);
+                  list.setOrientation(1);
+                  root.addView(list);
+
+                  ArrayList<TextView> entries = new ArrayList<>();
+
+                  try {
+                      List<android.content.pm.ApplicationInfo> apps =
+                          getPackageManager().getInstalledApplications(0);
+
+                      for (android.content.pm.ApplicationInfo app : apps) {
+                          if (getPackageManager()
+                              .getLaunchIntentForPackage(app.packageName) == null)
+                              continue;
+
+                          String name = getPackageManager()
+                              .getApplicationLabel(app).toString();
+
+                          TextView item = makeText("✦   " + name, 17);
+                          item.setBackground(glass());
+                          item.setPadding(12, 18, 12, 18);
+                          list.addView(item);
+                          entries.add(item);
+
+                          item.setOnClickListener(v -> {
+                              Intent intent = getPackageManager()
+                                  .getLaunchIntentForPackage(app.packageName);
+                              if (intent != null) startActivity(intent);
+                          });
+                      }
+                  } catch (Exception e) {
+                      button("Unable to load apps", this::showHome);
+                  }
+
+                  search.addTextChangedListener(new android.text.TextWatcher() {
+                      public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
+                      public void onTextChanged(CharSequence s, int start, int before, int count) {
+                          for (TextView item : entries) {
+                              item.setVisibility(item.getText().toString()
+                                  .toLowerCase().contains(s.toString().toLowerCase())
+                                  ? View.VISIBLE : View.GONE);
+                          }
+                      }
+                      public void afterTextChanged(android.text.Editable e) {}
+                  });
+              }
+
+              void showControl() {
+                  setup("Control Center");
+                  button("← Back", this::showHome);
+                  button("Wi-Fi settings", () ->
+                      startActivity(new Intent("android.settings.WIFI_SETTINGS")));
+                  button("Display settings", () ->
+                      startActivity(new Intent("android.settings.DISPLAY_SETTINGS")));
+                  button("Sound settings", () ->
+                      startActivity(new Intent("android.settings.SOUND_SETTINGS")));
+                  button("Wallpaper", () ->
+                      startActivity(new Intent("android.settings.DISPLAY_SETTINGS")));
+              }
+
+              void showSettings() {
+                  setup("Liquid Glass Settings");
+
+                  button("← Back", this::showHome);
+
+                  button("Check for Updates", () -> checkUpdate(true));
+
+                  button("What's New", () ->
+                      new AlertDialog.Builder(this)
+                      .setTitle("INFINITY OS")
+                      .setMessage("Welcome to INFINITY OS. Enjoy your Liquid Glass experience.")
+                      .setPositiveButton("OK", null).show());
+
+                  button("Display Settings", () ->
+                      startActivity(new Intent("android.settings.DISPLAY_SETTINGS")));
+
+                  button("Wallpaper Settings", () ->
+                      startActivity(new Intent("android.settings.WALLPAPER_SETTINGS")));
+
+                  button("About INFINITY OS", () ->
+                      new AlertDialog.Builder(this)
+                      .setTitle("INFINITY OS")
+                      .setMessage("Version 1.0\nAndroid 7.0+\nLiquid Glass Launcher")
+                      .setPositiveButton("OK", null).show());
+              }
+
+              void checkUpdate(boolean manual) {
+                  new Thread(() -> {
+                      try {
+                          String address =
+                              "https://api.github.com/repos/" +
+                              BuildConfig.APPLICATION_ID +
+                              "/releases/latest";
+
+                          // Replace with the GitHub repository API URL
+                          address = "https://api.github.com/repos/" +
+                              getString(getApplicationInfo().labelRes) +
+                              "/releases/latest";
+
+                          handler.post(() -> {
+                              if (manual) {
+                                  new AlertDialog.Builder(this)
+                                  .setTitle("INFINITY OS Updates")
+                                  .setMessage("Update service is ready to be connected to your GitHub releases.")
+                                  .setPositiveButton("OK", null).show();
+                              }
+                          });
+                      } catch (Exception e) {
+                          if (manual) handler.post(() ->
+                              new AlertDialog.Builder(this)
+                              .setTitle("Update check failed")
+                              .setMessage("Please try again later.")
+                              .setPositiveButton("OK", null).show());
+                      }
+                  }).start();
+              }
+          }
+          EOF
+
+          cat > website/version.json <<'EOF'
+          {
+            "versionCode": 1,
+            "versionName": "1.0"
+          }
+          EOF
+
+          cat > website/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>INFINITY OS</title>
+          <style>
+          *{box-sizing:border-box}
+          body{
+            margin:0;min-height:100vh;
+            display:flex;align-items:center;justify-content:center;
+            padding:20px;text-align:center;color:white;
+            font-family:Arial,sans-serif;
+            background:radial-gradient(circle at top,#465d85,#101522 65%);
+          }
+          main{
+            max-width:550px;width:100%;padding:35px 25px;
+            border:1px solid #ffffff55;border-radius:32px;
+            background:#ffffff15;backdrop-filter:blur(25px);
+          }
+          .logo{font-size:75px;color:#d1e5ff}
+          h1{letter-spacing:5px}
+          p{color:#d0d9e8;line-height:1.7}
+          a{
+            display:block;padding:18px;margin:25px 0;
+            background:#c9e1ff;color:#101522;
+            text-decoration:none;border-radius:18px;font-weight:bold;
+          }
+          </style>
+          </head>
+          <body>
+          <main>
+          <div class="logo">∞</div>
+          <h1>INFINITY OS</h1>
+          <p>Experience a new world of Android with a beautiful Liquid Glass inspired design.</p>
+          <a href="https://github.com/OWNER/REPO/releases/latest/download/InfinityOS.apk">DOWNLOAD INFINITY OS</a>
+          <p>Android 7.0 and higher</p>
+          </main>
+          </body>
+          </html>
+          EOF
+
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          sed -i "s/OWNER/$OWNER/g; s/REPO/$REPO/g" website/index.html
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: INFINITY-OS-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Prepare website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Publish website
+        id: deployment
+        uses: actions/deploy-pages@v4
+
